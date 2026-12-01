@@ -11,6 +11,7 @@ import {
 } from '../types'
 import { problemService } from '../services/problemService'
 import { formulationService } from '../services/formulationService'
+import { useRateLimitCooldown } from '../hooks/useRateLimitCooldown'
 import { QuboHeatmap } from '../features/formulation-studio/QuboHeatmap'
 import { IsingInspector } from '../features/formulation-studio/IsingInspector'
 import { VerificationPanel } from '../features/formulation-studio/VerificationPanel'
@@ -75,6 +76,7 @@ export const FormulationStudioPage: React.FC = () => {
   const [formulation, setFormulation] = useState<FormulationResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'qubo' | 'ising' | 'verification'>('qubo')
+  const { cooldownSeconds, isRateLimited, isCoolingDown, processError, clearRateLimit } = useRateLimitCooldown()
 
   // Fetch problems on mount
   useEffect(() => {
@@ -129,6 +131,7 @@ export const FormulationStudioPage: React.FC = () => {
   const handleGenerateFormulation = async () => {
     setIsGenerating(true)
     setError(null)
+    clearRateLimit()
 
     try {
       let payload
@@ -149,7 +152,7 @@ export const FormulationStudioPage: React.FC = () => {
       setFormulation(res)
     } catch (err) {
       setFormulation(null)
-      setError((err as Error).message || 'Failed to generate formulation.')
+      setError(processError(err, 'Failed to generate formulation.'))
     } finally {
       setIsGenerating(false)
     }
@@ -236,17 +239,25 @@ export const FormulationStudioPage: React.FC = () => {
             variant="secondary"
             onClick={handleGenerateFormulation}
             isLoading={isGenerating}
+            disabled={isCoolingDown}
             leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
           >
-            Re-generate
+            {isCoolingDown ? `Retry (${cooldownSeconds}s)` : 'Re-generate'}
           </Button>
         </div>
       </div>
 
       {error && (
-        <Alert variant="error" title="Formulation Error">
+        <Alert
+          variant={isRateLimited ? 'warning' : 'error'}
+          title={isRateLimited ? 'Rate Limit Reached' : 'Formulation Error'}
+        >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>{error}</span>
+            <span>
+              {isRateLimited && isCoolingDown
+                ? `Rate limit reached for formulation generation. Retry available in ${cooldownSeconds}s.`
+                : error}
+            </span>
             <Button
               type="button"
               size="sm"
