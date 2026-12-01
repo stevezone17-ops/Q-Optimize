@@ -113,6 +113,21 @@ async def test_health_and_docs_isolated_from_api_rate_limits():
         assert (await ac.get("/openapi.json")).status_code == 200
 
 
+def test_rate_limiter_endpoint_categories():
+    """Verify endpoint-specific rate limit categories and strictness ordering."""
+    assert rate_limiter.get_category("/health") == "health"
+    assert rate_limiter.get_category("/api/v1/health") == "health"
+    assert rate_limiter.get_category("/docs") == "docs"
+    assert rate_limiter.get_category("/api/v1/problems") == "problems"
+    assert rate_limiter.get_category("/api/v1/formulations/generate") == "formulations"
+    assert rate_limiter.get_category("/api/v1/solvers/classical/execute") == "classical"
+    assert rate_limiter.get_category("/api/v1/solvers/quantum/qaoa/execute") == "quantum"
+    assert rate_limiter.get_category("/api/v1/experiments") == "experiments"
+    assert rate_limiter.get_category("/api/v1/auth/login") == "auth"
+    assert rate_limiter.quotas["quantum"] < rate_limiter.quotas["formulations"]
+    assert rate_limiter.quotas["auth"] <= rate_limiter.quotas["quantum"]
+
+
 @pytest.mark.asyncio
 async def test_quantum_qubit_quota_enforcement():
     """Verify circuit requiring > 20 qubits triggers quota exceeded error."""

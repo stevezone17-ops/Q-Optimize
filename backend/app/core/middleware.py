@@ -85,15 +85,20 @@ class InMemoryRateLimiter:
       - 'general': 300 requests / minute
     """
 
-    def __init__(self, enabled: bool = True):
-        self.enabled = enabled
+    def __init__(self, enabled: Optional[bool] = None):
+        self.enabled = settings.RATE_LIMIT_ENABLED if enabled is None else enabled
+        self.window = settings.RATE_LIMIT_WINDOW_SECONDS
         self._history: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
         self.quotas: Dict[str, int] = {
-            "auth": 20,
-            "solver": 45,
-            "health": 600,
-            "docs": 600,
-            "general": 300,
+            "health": settings.RATE_LIMIT_HEALTH_PER_MIN,
+            "docs": settings.RATE_LIMIT_DOCS_PER_MIN,
+            "problems": settings.RATE_LIMIT_PROBLEMS_PER_MIN,
+            "formulations": settings.RATE_LIMIT_FORMULATIONS_PER_MIN,
+            "classical": settings.RATE_LIMIT_CLASSICAL_PER_MIN,
+            "quantum": settings.RATE_LIMIT_QUANTUM_PER_MIN,
+            "experiments": settings.RATE_LIMIT_EXPERIMENTS_PER_MIN,
+            "auth": settings.RATE_LIMIT_AUTH_PER_MIN,
+            "general": settings.RATE_LIMIT_GENERAL_PER_MIN,
         }
 
     def reset(self) -> None:
@@ -107,8 +112,16 @@ class InMemoryRateLimiter:
             return "health"
         if path.startswith("/api/v1/auth"):
             return "auth"
-        if path.startswith("/api/v1/solvers") or path.startswith("/api/v1/experiments"):
-            return "solver"
+        if path.startswith("/api/v1/problems"):
+            return "problems"
+        if path.startswith("/api/v1/formulations"):
+            return "formulations"
+        if path.startswith("/api/v1/solvers/classical"):
+            return "classical"
+        if path.startswith("/api/v1/solvers/quantum"):
+            return "quantum"
+        if path.startswith("/api/v1/experiments") or path.startswith("/api/v1/benchmarks"):
+            return "experiments"
         return "general"
 
     def is_allowed(self, client_ip: str, path: str) -> Tuple[bool, int]:
@@ -118,9 +131,9 @@ class InMemoryRateLimiter:
         category = self.get_category(path)
         if category == "docs" and settings.APP_ENV.lower() != "production":
             return True, 0
-        limit = self.quotas.get(category, 300)
+        limit = self.quotas.get(category, settings.RATE_LIMIT_GENERAL_PER_MIN)
         now = time.time()
-        window = 60.0  # 1 minute sliding window
+        window = self.window
 
         key = (client_ip, category)
         dq = self._history[key]

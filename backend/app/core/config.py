@@ -37,6 +37,19 @@ class Settings(BaseSettings):
     MAX_CONCURRENT_CLASSICAL_JOBS: int = 8
     MAX_CONCURRENT_USER_JOBS: int = 3
 
+    # Configurable Rate Limiting (requests per window)
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_WINDOW_SECONDS: float = 60.0
+    RATE_LIMIT_HEALTH_PER_MIN: int = 600
+    RATE_LIMIT_DOCS_PER_MIN: int = 600
+    RATE_LIMIT_PROBLEMS_PER_MIN: int = 240
+    RATE_LIMIT_FORMULATIONS_PER_MIN: int = 180
+    RATE_LIMIT_CLASSICAL_PER_MIN: int = 60
+    RATE_LIMIT_QUANTUM_PER_MIN: int = 45
+    RATE_LIMIT_EXPERIMENTS_PER_MIN: int = 45
+    RATE_LIMIT_AUTH_PER_MIN: int = 20
+    RATE_LIMIT_GENERAL_PER_MIN: int = 300
+
     # Default Admin Seed
     DEFAULT_ADMIN_EMAIL: str = "admin@q-optimize.io"
     DEFAULT_ADMIN_USERNAME: str = "admin"
