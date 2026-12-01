@@ -91,6 +91,8 @@ class InMemoryRateLimiter:
         self.quotas: Dict[str, int] = {
             "auth": 20,
             "solver": 45,
+            "health": 600,
+            "docs": 600,
             "general": 300,
         }
 
@@ -99,6 +101,10 @@ class InMemoryRateLimiter:
         self._history.clear()
 
     def get_category(self, path: str) -> str:
+        if path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+            return "docs"
+        if path.startswith("/health") or path.startswith("/api/v1/health"):
+            return "health"
         if path.startswith("/api/v1/auth"):
             return "auth"
         if path.startswith("/api/v1/solvers") or path.startswith("/api/v1/experiments"):
@@ -110,6 +116,8 @@ class InMemoryRateLimiter:
             return True, 0
 
         category = self.get_category(path)
+        if category == "docs" and settings.APP_ENV.lower() != "production":
+            return True, 0
         limit = self.quotas.get(category, 300)
         now = time.time()
         window = 60.0  # 1 minute sliding window

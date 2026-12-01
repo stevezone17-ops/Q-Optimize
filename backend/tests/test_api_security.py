@@ -95,6 +95,25 @@ async def test_options_preflight_bypasses_rate_limiter():
 
 
 @pytest.mark.asyncio
+async def test_health_and_docs_isolated_from_api_rate_limits():
+    """Verify /health and /docs are unaffected when auth/general buckets are exhausted."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        # Exhaust auth bucket
+        for i in range(22):
+            await ac.post(
+                "/api/v1/auth/login",
+                json={"username_or_email": f"u_{i}", "password": "WrongPassword123!"},
+            )
+
+        # Health and docs must remain accessible
+        assert (await ac.get("/health")).status_code == 200
+        assert (await ac.get("/api/v1/health")).status_code == 200
+        assert (await ac.get("/docs")).status_code == 200
+        assert (await ac.get("/openapi.json")).status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_quantum_qubit_quota_enforcement():
     """Verify circuit requiring > 20 qubits triggers quota exceeded error."""
     with pytest.raises(HTTPException) as exc_info:
