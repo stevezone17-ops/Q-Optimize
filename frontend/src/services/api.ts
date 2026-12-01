@@ -46,12 +46,18 @@ export interface ApiRequestOptions extends RequestInit {
 export class ApiError extends Error {
   status: number
   data?: unknown
+  retryAfterSeconds?: number
 
-  constructor(message: string, status: number, data?: unknown) {
+  constructor(message: string, status: number, data?: unknown, retryAfterSeconds?: number) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.data = data
+    this.retryAfterSeconds = retryAfterSeconds
+  }
+
+  get isRateLimited(): boolean {
+    return this.status === 429
   }
 }
 
@@ -135,8 +141,12 @@ export async function request<T>(endpoint: string, options: ApiRequestOptions = 
           }
         }
 
+        const retryAfterHeader = response.headers?.get?.('Retry-After')
+        const parsedRetry = retryAfterHeader ? parseInt(retryAfterHeader, 10) : NaN
+        const retryAfterSeconds = Number.isFinite(parsedRetry) && parsedRetry > 0 ? parsedRetry : undefined
+
         const detail = formatErrorDetail(errorBody, response.statusText || `HTTP ${response.status}`)
-        throw new ApiError(detail, response.status, errorBody)
+        throw new ApiError(detail, response.status, errorBody, retryAfterSeconds)
       }
 
       if (response.status === 204) {
@@ -150,6 +160,9 @@ export async function request<T>(endpoint: string, options: ApiRequestOptions = 
         throw err
       }
       if ((err as Error).name === 'AbortError') {
+        if (externalSignal?.aborted) {
+          throw err
+        }
         throw new ApiError(`Request timed out after ${Math.round(timeoutMs / 1000)} seconds.`, 408)
       }
       const rawMsg = (err as Error).message || 'Unable to connect to backend service.'
