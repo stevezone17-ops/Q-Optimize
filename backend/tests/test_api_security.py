@@ -66,9 +66,32 @@ async def test_rate_limiter_exceeded_triggers_429():
             if res.status_code == 429:
                 exceeded = True
                 assert "Retry-After" in res.headers
+                assert int(res.headers["Retry-After"]) >= 1
                 assert "Rate limit exceeded" in res.json()["detail"]
                 break
         assert exceeded is True
+
+
+@pytest.mark.asyncio
+async def test_options_preflight_bypasses_rate_limiter():
+    """Verify CORS OPTIONS preflight requests do not consume rate-limit quota."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        for _ in range(30):
+            res = await ac.options(
+                "/api/v1/auth/login",
+                headers={
+                    "Origin": "http://localhost:5173",
+                    "Access-Control-Request-Method": "POST",
+                },
+            )
+            assert res.status_code == 200
+        # Auth quota (20) should still be completely untouched
+        login_res = await ac.post(
+            "/api/v1/auth/login",
+            json={"username_or_email": "nobody", "password": "WrongPassword123!"},
+        )
+        assert login_res.status_code != 429
 
 
 @pytest.mark.asyncio

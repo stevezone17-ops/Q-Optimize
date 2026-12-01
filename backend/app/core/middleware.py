@@ -122,7 +122,8 @@ class InMemoryRateLimiter:
             dq.popleft()
 
         if len(dq) >= limit:
-            return False, int(window - (now - dq[0]))
+            retry_after = max(1, int(window - (now - dq[0])) + 1)
+            return False, retry_after
 
         dq.append(now)
         return True, 0
@@ -135,6 +136,10 @@ class RateLimiterMiddleware(BaseHTTPMiddleware):
     """FastAPI Middleware delegating to sliding window rate limiter."""
 
     async def dispatch(self, request: Request, call_next) -> Response:
+        # Never rate-limit CORS preflight OPTIONS requests
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
         # Determine client identifier
         client_ip = request.client.host if request.client else "127.0.0.1"
         # Forwarded header support for reverse proxy
